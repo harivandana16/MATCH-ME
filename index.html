@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Team Memory Match</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            min-height: 100vh;
+            padding: 25px;
+            color: white;
+            text-align: center;
+        }
+
+        h1 {
+            font-size: 38px;
+            margin-bottom: 20px;
+        }
+
+        .teams {
+            display: flex;
+            justify-content: center;
+            gap: 30px;
+            margin-bottom: 20px;
+        }
+
+        .team {
+            background: white;
+            color: #333;
+            padding: 15px 35px;
+            border-radius: 15px;
+            min-width: 180px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+        }
+
+        .team.active {
+            border: 4px solid #ffd700;
+            transform: scale(1.05);
+        }
+
+        .team h2 {
+            margin-bottom: 8px;
+        }
+
+        .score {
+            font-size: 28px;
+            font-weight: bold;
+        }
+
+        #turn {
+            font-size: 22px;
+            margin: 15px;
+            font-weight: bold;
+        }
+
+        .game-board {
+            width: min(700px, 95vw);
+            margin: 20px auto;
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 12px;
+        }
+
+        .card {
+            aspect-ratio: 1;
+            perspective: 1000px;
+            cursor: pointer;
+        }
+
+        .card-inner {
+            width: 100%;
+            height: 100%;
+            position: relative;
+            transition: transform 0.5s;
+            transform-style: preserve-3d;
+        }
+
+        .card.flipped .card-inner,
+        .card.matched .card-inner {
+            transform: rotateY(180deg);
+        }
+
+        .card-front,
+        .card-back {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            border-radius: 15px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 42px;
+            font-weight: bold;
+        }
+
+        .card-back {
+            background: #222;
+            color: white;
+        }
+
+        .card-front {
+            background: white;
+            color: #222;
+            transform: rotateY(180deg);
+        }
+
+        .card.matched {
+            cursor: default;
+        }
+
+        button {
+            border: none;
+            padding: 13px 25px;
+            border-radius: 10px;
+            background: #ffd700;
+            color: #222;
+            font-size: 17px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        button:hover {
+            transform: scale(1.05);
+        }
+
+        #message {
+            margin: 15px;
+            font-size: 20px;
+            min-height: 25px;
+        }
+
+        @media (max-width: 500px) {
+            h1 {
+                font-size: 28px;
+            }
+
+            .teams {
+                gap: 10px;
+            }
+
+            .team {
+                min-width: 140px;
+                padding: 12px;
+            }
+
+            .game-board {
+                gap: 8px;
+            }
+
+            .card-front,
+            .card-back {
+                font-size: 28px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <h1>🧠 Team Memory Match</h1>
+
+    <div class="teams">
+
+        <div class="team active" id="team1Box">
+            <h2>🔵 Team 1</h2>
+            <div class="score" id="score1">0</div>
+        </div>
+
+        <div class="team" id="team2Box">
+            <h2>🔴 Team 2</h2>
+            <div class="score" id="score2">0</div>
+        </div>
+
+    </div>
+
+    <div id="turn">Team 1 Turn</div>
+
+    <div id="message"></div>
+
+    <div class="game-board" id="gameBoard"></div>
+
+    <button onclick="restartGame()">🔄 Restart Game</button>
+
+    <script>
+
+        const symbols = [
+            "🍎", "🍎",
+            "🍌", "🍌",
+            "🍇", "🍇",
+            "🍉", "🍉",
+            "🍓", "🍓",
+            "🍒", "🍒",
+            "🥝", "🥝",
+            "🍍", "🍍"
+        ];
+
+        let cards = [];
+        let firstCard = null;
+        let secondCard = null;
+
+        let lockBoard = false;
+
+        let currentTeam = 1;
+
+        let score1 = 0;
+        let score2 = 0;
+
+        let matchedPairs = 0;
+
+        const gameBoard = document.getElementById("gameBoard");
+        const turnText = document.getElementById("turn");
+        const message = document.getElementById("message");
+
+        function shuffle(array) {
+
+            for (let i = array.length - 1; i > 0; i--) {
+
+                const randomIndex = Math.floor(Math.random() * (i + 1));
+
+                [array[i], array[randomIndex]] =
+                [array[randomIndex], array[i]];
+            }
+
+        }
+
+        function createBoard() {
+
+            gameBoard.innerHTML = "";
+
+            cards = [...symbols];
+
+            shuffle(cards);
+
+            cards.forEach((symbol, index) => {
+
+                const card = document.createElement("div");
+
+                card.classList.add("card");
+
+                card.dataset.symbol = symbol;
+
+                card.innerHTML = `
+                    <div class="card-inner">
+
+                        <div class="card-back">
+                            ?
+                        </div>
+
+                        <div class="card-front">
+                            ${symbol}
+                        </div>
+
+                    </div>
+                `;
+
+                card.addEventListener("click", flipCard);
+
+                gameBoard.appendChild(card);
+
+            });
+
+        }
+
+        function flipCard() {
+
+            if (lockBoard) return;
+
+            if (this === firstCard) return;
+
+            if (this.classList.contains("matched")) return;
+
+            this.classList.add("flipped");
+
+            if (!firstCard) {
+
+                firstCard = this;
+
+                return;
+            }
+
+            secondCard = this;
+
+            checkMatch();
+
+        }
+
+        function checkMatch() {
+
+            const isMatch =
+                firstCard.dataset.symbol ===
+                secondCard.dataset.symbol;
+
+            if (isMatch) {
+
+                firstCard.classList.add("matched");
+                secondCard.classList.add("matched");
+
+                addPoint();
+
+                matchedPairs++;
+
+                message.innerText =
+                    `🎉 Team ${currentTeam} got a match!`;
+
+                resetTurn();
+
+                if (matchedPairs === symbols.length / 2) {
+
+                    setTimeout(showWinner, 700);
+
+                }
+
+            } else {
+
+                lockBoard = true;
+
+                message.innerText =
+                    "❌ Not a match! Turn changes...";
+
+                setTimeout(() => {
+
+                    firstCard.classList.remove("flipped");
+                    secondCard.classList.remove("flipped");
+
+                    resetTurn();
+
+                    changeTeam();
+
+                }, 1000);
+
+            }
+
+        }
+
+        function addPoint() {
+
+            if (currentTeam === 1) {
+
+                score1++;
+
+                document.getElementById("score1")
+                    .innerText = score1;
+
+            } else {
+
+                score2++;
+
+                document.getElementById("score2")
+                    .innerText = score2;
+
+            }
+
+        }
+
+        function resetTurn() {
+
+            firstCard = null;
+            secondCard = null;
+            lockBoard = false;
+
+        }
+
+        function changeTeam() {
+
+            currentTeam =
+                currentTeam === 1 ? 2 : 1;
+
+            updateTurn();
+
+        }
+
+        function updateTurn() {
+
+            turnText.innerText =
+                `Team ${currentTeam} Turn`;
+
+            document
+                .getElementById("team1Box")
+                .classList.toggle(
+                    "active",
+                    currentTeam === 1
+                );
+
+            document
+                .getElementById("team2Box")
+                .classList.toggle(
+                    "active",
+                    currentTeam === 2
+                );
+
+        }
+
+        function showWinner() {
+
+            let winner;
+
+            if (score1 > score2) {
+
+                winner = "🏆 Team 1 Wins!";
+
+            } else if (score2 > score1) {
+
+                winner = "🏆 Team 2 Wins!";
+
+            } else {
+
+                winner = "🤝 It's a Draw!";
+
+            }
+
+            message.innerHTML = `
+                <strong>${winner}</strong><br>
+                Team 1: ${score1} Points |
+                Team 2: ${score2} Points
+            `;
+
+        }
+
+        function restartGame() {
+
+            score1 = 0;
+            score2 = 0;
+
+            matchedPairs = 0;
+
+            currentTeam = 1;
+
+            firstCard = null;
+            secondCard = null;
+
+            lockBoard = false;
+
+            document.getElementById("score1").innerText = "0";
+            document.getElementById("score2").innerText = "0";
+
+            message.innerText = "";
+
+            updateTurn();
+
+            createBoard();
+
+        }
+
+        createBoard();
+
+    </script>
+
+</body>
+</html>
